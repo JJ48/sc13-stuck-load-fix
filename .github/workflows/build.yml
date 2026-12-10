@@ -1,0 +1,48 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain (32-bit MSVC target)
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add i686-pc-windows-msvc
+
+      - name: Build stuck_load_fix.dll
+        run: cargo build --release --target i686-pc-windows-msvc
+
+      - name: Package mods/sc13.stuck-load-fix
+        shell: pwsh
+        run: |
+          $dst = "package/mods/sc13.stuck-load-fix"
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item mod/mod.toml $dst/
+          Copy-Item target/i686-pc-windows-msvc/release/stuck_load_fix.dll $dst/
+          (Get-FileHash $dst/stuck_load_fix.dll -Algorithm SHA256).Hash.ToLower() | Tee-Object package/SHA256.txt
+          Compress-Archive -Path package/mods -DestinationPath sc13-stuck-load-fix.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sc13-stuck-load-fix
+          path: |
+            package/mods
+            package/SHA256.txt
+
+      - name: Release asset (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: sc13-stuck-load-fix.zip
