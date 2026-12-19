@@ -1,4 +1,4 @@
-name: build
+name: package
 
 on:
   push:
@@ -11,18 +11,10 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  package:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Rust toolchain (32-bit MSVC target)
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup target add i686-pc-windows-msvc
-
-      - name: Build stuck_load_fix.dll
-        run: cargo build --release --target i686-pc-windows-msvc
 
       - name: Package mods/sc13.stuck-load-fix
         shell: pwsh
@@ -30,8 +22,7 @@ jobs:
           $dst = "package/mods/sc13.stuck-load-fix"
           New-Item -ItemType Directory -Force $dst | Out-Null
           Copy-Item mod/mod.toml $dst/
-          Copy-Item target/i686-pc-windows-msvc/release/stuck_load_fix.dll $dst/
-          (Get-FileHash $dst/stuck_load_fix.dll -Algorithm SHA256).Hash.ToLower() | Tee-Object package/SHA256.txt
+          Copy-Item mod/scripts $dst/scripts -Recurse
           Compress-Archive -Path package/mods -DestinationPath sc13-stuck-load-fix.zip -Force
 
       - uses: actions/upload-artifact@v4
@@ -39,7 +30,7 @@ jobs:
           name: sc13-stuck-load-fix
           path: |
             package/mods
-            package/SHA256.txt
+            sc13-stuck-load-fix.zip
 
       - name: Release asset (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
