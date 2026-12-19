@@ -12,11 +12,10 @@ local unlatch_at = nil
 local enabled = false
 local post_error_logged = false
 local lease_error_logged = false
+local lease_wait_logged = false
 
 local function log(message)
-    if simoder and simoder.log then
-        simoder.log(message)
-    end
+    print("[stuck-load-fix] " .. message)
 end
 
 local function post_ready()
@@ -47,7 +46,14 @@ local function ensure_post_hook()
 end
 
 local function ensure_last_time_lease()
-    if last_lease or not hooks or not lease_ready() then
+    if last_lease or not hooks then
+        return
+    end
+    if not lease_ready() then
+        if not lease_wait_logged then
+            lease_wait_logged = true
+            log("clock.EAWebKit.lastTime seam is not ready; latch reset unavailable until Simoder's clock probe accepts the free-entry adapter")
+        end
         return
     end
     local ok, record = pcall(function()
@@ -56,6 +62,7 @@ local function ensure_last_time_lease()
     if ok and record ~= nil and record.id ~= nil then
         last_lease = record
         lease_error_logged = false
+        lease_wait_logged = false
         log("acquired clock.EAWebKit.lastTime data lease")
     elseif not lease_error_logged then
         lease_error_logged = true
@@ -121,9 +128,13 @@ function exports.onEnable(api)
     unlatch_at = nil
     post_error_logged = false
     lease_error_logged = false
+    lease_wait_logged = false
     enabled = true
     ensure_post_hook()
     ensure_last_time_lease()
+    if post_hook and last_lease then
+        log("active: appTimeCallback post hook + lastTime data lease")
+    end
     if last_lease then
         check_latch()
     end

@@ -26,6 +26,11 @@ The mod uses only the public Simoder v0.4 Engine Hook API and `api.time`; it shi
 Simoder's loader still owns the verified `E9` free-entry adapter at `SimCity.exe+0x6419a0`; this mod no longer
 competes with it or checks stock bytes. No Native Trust prompt is involved.
 
+Note: Simoder alpha v0.4's clock pointer/data-slot probe verifies the stock `appTimeCallback` bytes, so while
+the free-entry adapter is installed the `clock.EAWebKit.lastTime` data lease can report not-ready. The mod logs
+that once and keeps the post hook active; the fix still prevents the latch on startup, and the unlatch path
+becomes available as soon as the host probe accepts its own adapter.
+
 ## Requirements
 
 - Simoder alpha v0.4 (or newer) with Simoder Base (`simoder.base`).
