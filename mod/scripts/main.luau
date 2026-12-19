@@ -3,6 +3,7 @@
      No native code, no raw patches, no Native Trust prompt. ]]
 
 local UNLATCH_HOLD_SECONDS = 0.4
+local LEASE_RETRY_SECONDS = 1.0
 
 local hooks = nil
 local clock_time = nil
@@ -13,6 +14,7 @@ local enabled = false
 local post_error_logged = false
 local lease_error_logged = false
 local lease_wait_logged = false
+local lease_next_retry = 0
 
 local function log(message)
     print("[stuck-load-fix] " .. message)
@@ -50,9 +52,10 @@ local function ensure_last_time_lease()
         return
     end
     if not lease_ready() then
+        lease_next_retry = (clock_time and clock_time.unixSeconds() or 0) + LEASE_RETRY_SECONDS
         if not lease_wait_logged then
             lease_wait_logged = true
-            log("clock.EAWebKit.lastTime seam is not ready; latch reset unavailable until Simoder's clock probe accepts the free-entry adapter")
+            log("clock.EAWebKit.lastTime seam is not ready yet; will retry")
         end
         return
     end
@@ -63,7 +66,11 @@ local function ensure_last_time_lease()
         last_lease = record
         lease_error_logged = false
         lease_wait_logged = false
+        lease_next_retry = 0
         log("acquired clock.EAWebKit.lastTime data lease")
+        if post_hook then
+            log("active: appTimeCallback post hook + lastTime data lease")
+        end
     elseif not lease_error_logged then
         lease_error_logged = true
         log("clock.EAWebKit.lastTime data lease failed: " .. tostring(record))
@@ -129,6 +136,7 @@ function exports.onEnable(api)
     post_error_logged = false
     lease_error_logged = false
     lease_wait_logged = false
+    lease_next_retry = 0
     enabled = true
     ensure_post_hook()
     ensure_last_time_lease()
@@ -147,7 +155,9 @@ function exports.onTick(deltaSeconds)
     if not post_hook then
         ensure_post_hook()
     end
-    if not last_lease then
+    if not last_lease
+        and clock_time
+        and clock_time.unixSeconds() >= lease_next_retry then
         ensure_last_time_lease()
     end
     if last_lease then
