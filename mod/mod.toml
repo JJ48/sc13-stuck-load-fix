@@ -4,10 +4,12 @@ format = "simoder.authoring"
 [metadata]
 id = "sc13.stuck-load-fix"
 name = "SimCity (2013) Stuck Load Fix"
-version = "0.1.0"
+version = "0.2.0"
 author = "sc13-stuck-load-fix contributors"
-description = "Fixes the random 0-8.5 min stall on the city loading screen: SimCity's EAWebKit clock callback computes in Direct3D's 24-bit x87 precision, so the UI clock snaps to 1024-s steps and latches ahead of real time. Native, SimCity 10.3.6.0 / EAWebkit 12.4.2.2 only; refuses any other build."
+description = "Pure-Luau Simoder Base mod: uses the Engine Hook API and api.time to replace SimCity's 24-bit x87 EAWebKit time callback result and unlatch lastTime. Fixes the random 0-8.5 min loading stall. No native DLL, no code patches, no Native Trust prompt."
 
-[native]
-entry = "stuck_load_fix.dll"
-abi = 2
+[scripts]
+language = "luau"
+entry = "scripts/main.luau"
+memoryMiB = 8
+budgetMs = 2

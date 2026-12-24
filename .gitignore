@@ -1,6 +1,2 @@
-/target/
-*.dll
-*.pdb
-*.lib
-*.exp
+/package/
 *.zip

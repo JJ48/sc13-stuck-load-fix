@@ -1,28 +1,62 @@
 # sc13-stuck-load-fix
 
-A [Simoder](https://github.com/SimCity13-Modders/Simoder) v0.4 native mod that fixes the random 0–8.5 minute stall on
-SimCity (2013)'s city loading screen.
+A pure-Luau [Simoder](https://github.com/SimCity13-Modders/Simoder) Base mod that fixes the random 0-8.5 minute
+stall on SimCity (2013)'s loading screens (main-menu data or city load).
 
 ## The bug
-SimCity's EAWebKit time callback (`SimCity.exe+0x6419a0`) does its arithmetic at Direct3D 9's 24-bit x87 precision,
-so the time it returns moves in 1024-second steps. In the upper half of each step it rounds into the future, and
-EAWebKit's never-go-back `WTF::currentTime` latches that future time. Every UI timer, including the one that starts the
-city load, then waits for real time to catch up: anywhere from 0 to 512 s.
 
-## Install (Simoder v0.4)
-1. Download `sc13-stuck-load-fix.zip` from Releases (or the latest build artifact).
-2. Extract it into your SimCity install folder, so you have `mods\sc13.stuck-load-fix\`.
-3. Start the game and approve the native mod once when Simoder asks.
+SimCity's EAWebKit time callback (`SimCity.exe+0x6419a0`) raises x87 precision and then restores the caller's
+precision before it computes `ft * 1e-7 - 11644473600`. Direct3D 9 runs the main thread at 24-bit x87 precision, so
+the returned time moves in 1024-second steps. In the upper half of each step it rounds into the future, EAWebKit's
+never-go-back `WTF::currentTime` latches that future time in `lastTime`, and every UI timer (including the one that
+starts the loading-surface transition) waits for real time to catch up: anywhere from 0 to 8.5 minutes.
 
-Requires SimCity 10.3.6.0 (EAWebkit.dll 12.4.2.2) and Simoder alpha v0.4 with Simoder-Base.
+## How it works
 
-## Build
-`rustup target add i686-pc-windows-msvc`, then `cargo build --release --target i686-pc-windows-msvc`. Copy
-`target/i686-pc-windows-msvc/release/stuck_load_fix.dll` next to `mod/mod.toml`.
+The mod uses only the public Simoder v0.4 Engine Hook API and `api.time`; it ships no DLL and patches no bytes:
+
+- `api.hooks.post("clock.SimCity.appTimeCallback", ...)` returns `api.time.unixSeconds()`, computed by the host
+  with integer/SSE2 arithmetic immune to the 24-bit x87 setting. Post runs on the free-entry clock seam that
+  Simoder bootstraps, so the adapter stays in place and other clock hooks can chain.
+- `api.hooks.install({ target = "clock.EAWebKit.lastTime", kind = "data" })` acquires a data lease. If `lastTime`
+  is already latched more than one second ahead, the mod passes `latched + 1s` once so overdue timers fire, then
+  writes real time back from `onTick` after 0.4 s (the same two-phase unlatch as the old native mod).
+- `onDisable` removes the post hook and releases the data lease.
+
+Simoder's loader still owns the verified `E9` free-entry adapter at `SimCity.exe+0x6419a0`; this mod no longer
+competes with it or checks stock bytes. No Native Trust prompt is involved.
+
+Simoder accepts the loader's own free-entry adapter at the callback site when resolving the clock
+pointer/data-slot seams, so the `clock.EAWebKit.lastTime` data lease is available and the two-phase
+unlatch works alongside the post hook (host fix in Simoder's hooks-v2 clock ownership check).
+
+## Requirements
+
+- Simoder alpha v0.4 (or newer) with Simoder Base (`simoder.base`).
+- `api.hooks` v2, the clock free-entry/data seams and `api.time` are part of Simoder alpha v0.4.
+
+## Install
+
+1. Copy this folder as `mods/sc13.stuck-load-fix/` into your SimCity install.
+2. Start SimCity; enable `sc13.stuck-load-fix` in Mods UI if it is not enabled.
+
+The mod is a script mod: there is no DLL, no SHA-256 trust pin and no approval prompt.
+
+## Behaviour and fallback
+
+- If the Hook API targets are not ready yet at enable time, the mod retries from `onTick` and logs once.
+- If a required seam is unavailable, it logs and leaves the clock untouched (fail-closed, no raw memory writes).
+- `onDisable` / hot reload removes the hook and releases the data lease; Simoder's dormant adapter then falls back
+  to the stock callback.
+
+## History
+
+- 0.2.0 - rewritten as a pure-Luau Hook API mod (no native DLL, no byte checks, no Native Trust).
+- 0.1.x - native ABI v2 prototype; retired.
 
 ## Safety
-The mod writes only after byte-for-byte checks of the code it touches; on any other build it does nothing. It allocates
-one page, swaps one pointer and resets the stuck clock value. It never edits files on disk. Disabling the mod restores
-the original pointer.
+
+The mod only calls Simoder's documented Hook API and `api.time`. It never writes code bytes, never allocates
+executable memory and never edits files on disk. It never exposes raw addresses from Luau.
 
 MIT licensed.
